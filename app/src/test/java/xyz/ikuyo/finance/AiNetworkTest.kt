@@ -1,8 +1,11 @@
 package xyz.ikuyo.finance
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import xyz.ikuyo.finance.core.Json
 import xyz.ikuyo.finance.core.JsonValue
@@ -13,7 +16,9 @@ import xyz.ikuyo.finance.data.ai.AiRetryPolicy
 import xyz.ikuyo.finance.data.ai.AiUrls
 import xyz.ikuyo.finance.data.ai.ChatMessage
 import xyz.ikuyo.finance.data.ai.ChatRequest
+import xyz.ikuyo.finance.data.ai.ChatTransport
 import xyz.ikuyo.finance.data.ai.OpenAiClient
+import xyz.ikuyo.finance.data.ai.TransportResponse
 import xyz.ikuyo.finance.domain.model.AiConfig
 import xyz.ikuyo.finance.domain.model.AiEndpoint
 import xyz.ikuyo.finance.domain.model.AiPersona
@@ -49,6 +54,12 @@ class AiNetworkTest {
         assertTrue(AiUrls.normalizeBaseUrl("localhost:8080").isFailure)
         assertTrue(AiUrls.normalizeBaseUrl("https://host.example.com/v1?x=1").isFailure)
         assertTrue(AiUrls.normalizeBaseUrl("ftp://host.example.com").isFailure)
+    }
+
+    @Test
+    fun `normalizeBaseUrl allows explicit scheme localhost`() {
+        assertEquals("http://localhost:8080/v1", AiUrls.normalizeBaseUrl("http://localhost:8080/v1/").getOrThrow())
+        assertEquals("http://localhost:11434", AiUrls.normalizeBaseUrl("http://localhost:11434").getOrThrow())
     }
 
     @Test
@@ -183,6 +194,28 @@ class AiNetworkTest {
         val detail = client.mapError(401, """{"error":{"code":"invalid_api_key","type":"invalid_request_error"}}""").detail
         assertTrue(detail.contains("http=401"))
         assertTrue(!detail.contains("Bearer"))
+    }
+
+    @Test
+    fun `complete rethrows CancellationException`() = runTest {
+        val cancellingClient = OpenAiClient(
+            transport = object : ChatTransport {
+                override suspend fun post(
+                    url: String,
+                    apiKey: String,
+                    body: String,
+                    timeoutSeconds: Int,
+                ): TransportResponse {
+                    throw CancellationException("cancelled")
+                }
+            }
+        )
+        try {
+            cancellingClient.complete(request())
+            fail("Expected CancellationException to be rethrown")
+        } catch (_: CancellationException) {
+            // expected
+        }
     }
 
     @Test

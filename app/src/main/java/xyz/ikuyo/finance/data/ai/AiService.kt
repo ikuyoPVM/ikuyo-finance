@@ -2,6 +2,7 @@ package xyz.ikuyo.finance.data.ai
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import xyz.ikuyo.finance.core.Json
 import xyz.ikuyo.finance.domain.model.AiConfig
 
 /** 一次成功调用的结果。[usedBackup] 为 true 时界面要显示「当前使用备用模型」。 */
@@ -198,10 +199,12 @@ class AiService(
         var lastError: AiError? = null
         var totalAttempts = 0
 
-        repeat(MAX_TOOL_ROUNDS) { round ->
+        // 最多允许 MAX_TOOL_ROUNDS 轮工具调用；若最后一轮仍请求工具，则追加收口提示并在额外一轮（不提供 tools）中强制作答。
+        for (round in 0..MAX_TOOL_ROUNDS) {
             if (System.currentTimeMillis() - started > TOOL_TOTAL_TIMEOUT_MS) {
                 return Result.failure(AiException(AiError(AiErrorType.TIMEOUT, "tool loop timeout")))
             }
+            val allowTools = round < MAX_TOOL_ROUNDS
             var turn: ChatTurn? = null
             var usedEndpoint: xyz.ikuyo.finance.domain.model.AiEndpoint? = null
             var usedBackup = false
@@ -220,7 +223,10 @@ class AiService(
                 while (attempt < AiRetryPolicy.MAX_ATTEMPTS) {
                     attempt++
                     totalAttempts++
-                    val result = client.completeTurn(request, AiTools.schemasJson())
+                    val result = client.completeTurn(
+                        request,
+                        if (allowTools) AiTools.schemasJson() else null,
+                    )
                     val ok = result.getOrNull()
                     if (ok != null) {
                         turn = ok
@@ -240,7 +246,7 @@ class AiService(
 
             val currentTurn = turn ?: return Result.failure(AiException(lastError ?: noEndpoints))
 
-            if (!currentTurn.hasToolCalls) {
+            if (!currentTurn.hasToolCalls || !allowTools) {
                 val text = currentTurn.content.orEmpty()
                 if (text.isBlank()) {
                     return Result.failure(AiException(AiError(AiErrorType.BAD_RESPONSE, "empty final answer")))
@@ -260,11 +266,18 @@ class AiService(
             for (call in currentTurn.toolCalls) {
                 onToolCall(call.name)
                 val result = runCatching { executor.execute(call.name, call.arguments) }
-                    .getOrElse { error -> """{"tool":"${call.name}","error":"查询失败"}""" }
+                    .getOrElse {
+                        Json.dumps(
+                            Json.obj(
+                                "tool" to Json.str(call.name),
+                                "error" to Json.str("查询失败"),
+                            )
+                        )
+                    }
                 payload += ChatMessage.toolResult(call.id, result)
             }
             if (round == MAX_TOOL_ROUNDS - 1) {
-                // 最后一轮仍然想调工具：不再放行，要求模型用已有数据直接作答。
+                // 工具调用次数已用完：追加收口提示，下一轮不再下发 tools，要求模型用已有数据直接作答。
                 payload += ChatMessage.user(TOOL_BUDGET_EXHAUSTED)
             }
         }

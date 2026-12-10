@@ -116,14 +116,19 @@ class BackupRepository(
         val settingsError = runCatching { settingsPort.restore(parsed.data.settings.values) }
             .exceptionOrNull()
 
+        val activeBills = parsed.data.bills.filterNot { it.deleted }
+        val expenseMinor = sumByType(activeBills, "EXPENSE")
+        val incomeMinor = sumByType(activeBills, "INCOME")
+        val refundMinor = sumByType(activeBills, "REFUND")
+
         RestoreReport(
             counts = parsed.data.counts(),
             billCount = parsed.data.bills.size,
             categoryCount = parsed.data.categories.size,
-            netExpenseMinor = parsed.data.bills.sumOf { it.cnyAmountMinor },
-            expenseMinor = sumByType(parsed.data.bills, "EXPENSE"),
-            incomeMinor = sumByType(parsed.data.bills, "INCOME"),
-            refundMinor = sumByType(parsed.data.bills, "REFUND"),
+            netExpenseMinor = expenseMinor - refundMinor,
+            expenseMinor = expenseMinor,
+            incomeMinor = incomeMinor,
+            refundMinor = refundMinor,
             settingsRestored = settingsError == null,
             settingsWarning = settingsError?.message,
             warnings = issues.warnings,

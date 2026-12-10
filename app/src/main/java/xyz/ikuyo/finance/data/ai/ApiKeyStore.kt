@@ -17,16 +17,36 @@ import javax.crypto.spec.GCMParameterSpec
  *  - 密钥材料由 Android Keystore 生成并保管，应用进程拿不到明文的 Key 材料；
  *  - 磁盘上只放 AES/GCM 密文与 IV（Base64），存在应用私有的 SharedPreferences；
  *  - 明文只在内存里短暂存在，明文不写 Room、不写 DataStore 普通字段、不进日志；
- *  - 不允许备份导出：`allowBackup` 之外，这里把文件放在 `no_backup` 目录下，
- *    系统备份与设备迁移都不会带走密文；
+ *  - 不允许备份导出：应用在 Manifest 中关闭了 `allowBackup`，密文放在默认 CE（Credential-Protected）
+ *    私有 SharedPreferences 中，设备解锁前不可读，系统备份与设备迁移都不会带走密文；
+ *  - 兼容旧版本：若旧版曾把密文写在 Device-Protected 存储中，首次读取时自动迁移到 CE 存储并清理旧副本；
  *  - Keystore 条目被系统清掉（恢复出厂、锁屏策略变化、换机）时解密会失败，
  *    此时按「没有 Key」处理并让用户重新填写，而不是崩溃。
  */
 class ApiKeyStore(context: Context) {
 
-    private val prefs = context.applicationContext
-        .createDeviceProtectedStorageContext()
+    private val appContext = context.applicationContext
+
+    private val prefs = appContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .also { migrateLegacyDeviceProtectedIfNeeded(it) }
+
+    /** 把旧版误存在 Device-Protected 存储里的密文无感迁回默认 CE 存储。 */
+    private fun migrateLegacyDeviceProtectedIfNeeded(target: android.content.SharedPreferences) {
+        if (target.contains(KEY_CIPHER)) return
+        runCatching {
+            val legacy = appContext
+                .createDeviceProtectedStorageContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val cipher = legacy.getString(KEY_CIPHER, null) ?: return
+            val failed = legacy.getBoolean(KEY_FAILED, false)
+            target.edit()
+                .putString(KEY_CIPHER, cipher)
+                .apply { if (failed) putBoolean(KEY_FAILED, true) }
+                .apply()
+            legacy.edit().remove(KEY_CIPHER).remove(KEY_FAILED).apply()
+        }
+    }
 
     fun save(apiKey: String): Result<Unit> {
         val plain = apiKey.trim()

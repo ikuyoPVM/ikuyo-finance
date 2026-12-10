@@ -38,7 +38,7 @@ object BackupFormat {
     const val MAGIC = "IKUYO-BACKUP"
 
     /** 应用数据版本，与 Room 的 version 对齐：恢复时要判断能否直接导入。 */
-    const val DATA_VERSION = 9
+    const val DATA_VERSION = 10
 
     const val FILE_SUFFIX = ".ikuyobak"
     const val MIME_JSON = "application/json"

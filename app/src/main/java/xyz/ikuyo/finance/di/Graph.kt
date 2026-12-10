@@ -44,7 +44,9 @@ object Graph {
         private set
 
     lateinit var savingsRepository: SavingsRepository
+        private set
     lateinit var currencyRateRepository: CurrencyRateRepository
+        private set
     lateinit var rateFetcher: RateFetcher
         private set
     lateinit var categoryRepository: CategoryRepository
@@ -92,6 +94,7 @@ object Graph {
     lateinit var appContext: Context
         private set
 
+    @Synchronized
     fun init(context: Context) {
         if (::database.isInitialized) return
         val appContext = context.applicationContext

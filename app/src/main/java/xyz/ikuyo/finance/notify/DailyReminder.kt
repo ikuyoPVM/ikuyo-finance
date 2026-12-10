@@ -13,11 +13,14 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import xyz.ikuyo.finance.MainActivity
 import xyz.ikuyo.finance.R
+import xyz.ikuyo.finance.core.AppLanguage
 import xyz.ikuyo.finance.core.Time
 import xyz.ikuyo.finance.di.Graph
 
@@ -39,13 +42,14 @@ object DailyReminder {
     /** 创建通知渠道（Android 8.0+ 必须，重复调用无副作用）。 */
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val localized = AppLanguage.wrap(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            context.getString(R.string.notify_channel_daily),
+            localized.getString(R.string.notify_channel_daily),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = context.getString(R.string.notify_channel_daily_desc)
+            description = localized.getString(R.string.notify_channel_daily_desc)
             setShowBadge(true)
         }
         manager.createNotificationChannel(channel)
@@ -97,7 +101,8 @@ object DailyReminder {
 
     fun notify(context: Context) {
         if (!canNotify(context)) return
-        ensureChannel(context)
+        val localized = AppLanguage.wrap(context)
+        ensureChannel(localized)
         val open = PendingIntent.getActivity(
             context,
             REQUEST_CODE,
@@ -106,9 +111,9 @@ object DailyReminder {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(context.getString(R.string.notify_daily_title))
-            .setContentText(context.getString(R.string.notify_daily_text))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notify_daily_text)))
+            .setContentTitle(localized.getString(R.string.notify_daily_title))
+            .setContentText(localized.getString(R.string.notify_daily_text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(localized.getString(R.string.notify_daily_text)))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -127,21 +132,24 @@ class DailyReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val appContext = context.applicationContext
+        val action = intent.action
         val pending = goAsync()
-        try {
-            val settings = runBlocking(Dispatchers.IO) {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
                 Graph.init(appContext)
                 val enabled = Graph.settingsRepository.dailyReminderEnabled.first()
                 val time = Graph.settingsRepository.dailyReminderTime.first()
-                if (!enabled) return@runBlocking null
-                val hasBillToday = hasBillToday(appContext)
-                if (!hasBillToday) DailyReminder.notify(appContext)
+                if (!enabled) return@launch
+                // 开机广播只负责重新排期，不立即弹提醒。
+                if (action == DailyReminder.ACTION_FIRE) {
+                    val hasBillToday = hasBillToday(appContext)
+                    if (!hasBillToday) DailyReminder.notify(appContext)
+                }
                 // 无论今天是否已记账，都把下一天排上，保证链条不断。
                 DailyReminder.schedule(appContext, time.first, time.second)
-                time
+            } finally {
+                pending.finish()
             }
-        } finally {
-            pending.finish()
         }
     }
 

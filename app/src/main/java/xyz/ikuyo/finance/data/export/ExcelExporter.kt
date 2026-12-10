@@ -1,6 +1,5 @@
 package xyz.ikuyo.finance.data.export
 
-import xyz.ikuyo.finance.core.Csv
 import xyz.ikuyo.finance.core.Time
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
@@ -14,7 +13,7 @@ import java.util.zip.ZipOutputStream
  *
  * 约定：
  * - 单元格分三类：文本、数值（两位小数）、百分比（存 0.15，按 0.0% 显示）。
- * - 文本一律走 [Csv.escapeField] 的防公式前缀处理，避免把用户备注当公式执行。
+ * - 文本单元格使用 `t="inlineStr"` 并做 XML 实体转义与长度裁剪，不会被当作公式求值。
  * - 金额一律用「分」输入，写文件时换算成元并保留两位小数。
  */
 object ExcelExporter {

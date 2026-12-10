@@ -1,5 +1,6 @@
 package xyz.ikuyo.finance.data.backup
 
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Cipher
@@ -33,6 +34,8 @@ object BackupCrypto {
     const val KDF = "PBKDF2WithHmacSHA256"
     const val CIPHER = "AES/GCM/NoPadding"
     const val DEFAULT_ITERATIONS = 120_000
+    const val MIN_ITERATIONS = 1_000
+    const val MAX_ITERATIONS = 1_000_000
     const val KEY_BITS = 256
 
     private const val SALT_BYTES = 16
@@ -55,6 +58,9 @@ object BackupCrypto {
         iterations: Int = DEFAULT_ITERATIONS,
     ): String {
         if (password.isEmpty()) throw BackupCryptoException("备份密码不能为空")
+        if (iterations !in MIN_ITERATIONS..MAX_ITERATIONS) {
+            throw BackupCryptoException("加密迭代次数超出允许范围（$MIN_ITERATIONS..$MAX_ITERATIONS）")
+        }
         val salt = ByteArray(SALT_BYTES).also { random.nextBytes(it) }
         val iv = ByteArray(IV_BYTES).also { random.nextBytes(it) }
         val key = deriveKey(password, salt, iterations)
@@ -93,6 +99,9 @@ object BackupCrypto {
         val kdf = root.str("kdf")
         if (kdf != KDF) throw BackupFormatException("备份使用了当前版本不支持的加密方式（$kdf）")
         val iterations = root.int("iterations") ?: DEFAULT_ITERATIONS
+        if (iterations !in MIN_ITERATIONS..MAX_ITERATIONS) {
+            throw BackupFormatException("备份文件的加密迭代参数异常（$iterations），文件可能已损坏")
+        }
         val salt = root.str("salt")?.let { unb64(it) }
             ?: throw BackupFormatException("备份文件缺少盐值，可能已损坏")
         val iv = root.str("iv")?.let { unb64(it) }
@@ -102,7 +111,10 @@ object BackupCrypto {
         val expectedCheck = root.str("keyCheck")
 
         val key = deriveKey(password, salt, iterations)
-        val checkMatches = expectedCheck != null && expectedCheck.equals(keyCheck(key), ignoreCase = true)
+        val checkMatches = expectedCheck != null && MessageDigest.isEqual(
+            expectedCheck.lowercase().toByteArray(Charsets.UTF_8),
+            keyCheck(key).toByteArray(Charsets.UTF_8),
+        )
 
         val cipher = Cipher.getInstance(CIPHER)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))

@@ -23,6 +23,8 @@ object AiUrls {
             return Result.failure(AiConfigException("Base URL 不要带查询参数或片段"))
         }
 
+        val explicitScheme = input.startsWith("https://", ignoreCase = true) ||
+            input.startsWith("http://", ignoreCase = true)
         val withScheme = when {
             input.startsWith("https://", ignoreCase = true) -> "https://" + input.substring(8)
             input.startsWith("http://", ignoreCase = true) -> "http://" + input.substring(7)
@@ -31,7 +33,9 @@ object AiUrls {
         }
 
         var rest = withScheme.substringAfter("://").trimEnd('/')
-        if (rest.isEmpty() || !rest.contains('.')) {
+        val hostOnly = rest.substringBefore('/').substringBefore(':')
+        val isExplicitLocalhost = explicitScheme && hostOnly.equals("localhost", ignoreCase = true)
+        if (rest.isEmpty() || (!rest.contains('.') && !isExplicitLocalhost)) {
             return Result.failure(AiConfigException("Base URL 缺少有效主机名"))
         }
         // 用户可能直接把完整接口地址粘进来
@@ -59,7 +63,8 @@ object AiUrls {
      * 模型列表地址。
      *
      * 先做与 [chatUrl] 相同的规范化，再拼 `models`：
-     * 用户填 `https://host` 或 `https://host/v1` 都会得到 `https://host/v1/models`，
+     * 用户填 `https://host/v1` 得到 `https://host/v1/models`，
+     * 填 `https://host` 得到 `https://host/models`，
      * 填完整 `/models` 时也不会出现 `/models/models`。
      */
     fun modelsUrl(baseUrl: String): String {

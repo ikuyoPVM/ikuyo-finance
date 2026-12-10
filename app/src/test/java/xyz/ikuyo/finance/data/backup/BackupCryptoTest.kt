@@ -139,6 +139,18 @@ class BackupCryptoTest {
         assertEquals("备份文件缺少密文，可能已损坏", error?.message)
     }
 
+    @Test
+    fun `迭代次数越界时拒绝解密而不是崩溃或卡死`() {
+        val envelope = BackupCrypto.encrypt(plainBackup(), "pw", iterations)
+        for (bad in listOf(0, -1, 100, BackupCrypto.MAX_ITERATIONS + 1)) {
+            val tampered = envelope.replace("\"iterations\":$iterations", "\"iterations\":$bad")
+            val error = BackupCrypto.decrypt(tampered, "pw").exceptionOrNull()
+            assertNotNull("iterations=$bad should fail", error)
+            assertTrue(error is BackupFormatException)
+            assertTrue(error?.message?.contains("加密迭代参数异常") == true)
+        }
+    }
+
     // -------------------------------------------------------------- helpers
 
     private fun envelopeValue(obj: JsonValue.Obj, key: String): String =

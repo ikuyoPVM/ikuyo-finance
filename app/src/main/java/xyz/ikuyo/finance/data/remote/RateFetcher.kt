@@ -53,6 +53,7 @@ class HttpRateFetcher(
                 connection.disconnect()
             }
         }.recoverCatching { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
             throw IllegalStateException(friendlyMessage(error), error)
         }
     }

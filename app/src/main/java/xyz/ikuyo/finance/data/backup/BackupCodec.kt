@@ -662,7 +662,7 @@ object BackupCodec {
         if (orphanDebtPayments > 0) errors += "$orphanDebtPayments 条债务还款记录找不到对应债务"
 
         val orphanGoalEntries = data.savingsEntries.count { it.goalId != null && it.goalId !in goalIds }
-        if (orphanGoalEntries > 0) warnings += "$orphanGoalEntries 条储蓄流水找不到对应目标"
+        if (orphanGoalEntries > 0) errors += "$orphanGoalEntries 条储蓄流水找不到对应目标"
 
         val orphanBudgetChanges = data.budgetChanges.count { it.budgetId != 0L && it.budgetId !in budgetIds }
         if (orphanBudgetChanges > 0) warnings += "$orphanBudgetChanges 条预算变更记录找不到对应预算"

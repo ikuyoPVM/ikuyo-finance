@@ -126,6 +126,8 @@ class OpenAiClient(private val transport: ChatTransport = HttpChatTransport()) {
         val body = buildBody(request)
         val response = try {
             transport.post(url, request.apiKey, body, request.timeoutSeconds)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: SocketTimeoutException) {
             return Result.failure(AiException(AiError(AiErrorType.TIMEOUT, "socket timeout")))
         } catch (e: IOException) {

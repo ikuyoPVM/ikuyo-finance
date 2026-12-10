@@ -12,6 +12,7 @@ import xyz.ikuyo.finance.data.local.entity.CategoryEntity
 import xyz.ikuyo.finance.data.local.entity.TagEntity
 import xyz.ikuyo.finance.data.local.entity.InstallmentEntity
 import xyz.ikuyo.finance.data.local.entity.InstallmentPaymentEntity
+import xyz.ikuyo.finance.data.local.entity.SavingsEntryEntity
 
 /**
  * 备份编解码与结构检查。
@@ -172,11 +173,13 @@ class BackupCodecTest {
 
     @Test
     fun `更高数据版本的备份要求先升级应用`() {
+        val current = BackupFormat.DATA_VERSION
+        val next = current + 1
         val text = BackupCodec.encode(sampleData(), meta())
-            .replace("\"dataVersion\":9", "\"dataVersion\":10")
+            .replace("\"dataVersion\":$current", "\"dataVersion\":$next")
         val error = BackupCodec.decode(text).exceptionOrNull()
         assertTrue(
-            error?.message?.startsWith("备份的数据版本（v10）高于当前应用（v9）") == true,
+            error?.message?.startsWith("备份的数据版本（v$next）高于当前应用（v$current）") == true,
         )
     }
 
@@ -252,6 +255,25 @@ class BackupCodecTest {
         val issues = BackupCodec.issuesOf(BackupData())
         assertTrue(issues.isBlocking)
         assertTrue(issues.errors.contains("备份里没有任何账本数据"))
+    }
+
+    @Test
+    fun `储蓄流水指向不存在的目标会阻断恢复`() {
+        val data = BackupData(
+            categories = listOf(category(1, "餐饮")),
+            savingsEntries = listOf(
+                SavingsEntryEntity(
+                    id = 1,
+                    goalId = 99L,
+                    type = "DEPOSIT",
+                    amountMinor = 10_000L,
+                    occurredAt = 1_794_744_000_000L,
+                )
+            ),
+        )
+        val issues = BackupCodec.issuesOf(data)
+        assertTrue(issues.isBlocking)
+        assertEquals(listOf("1 条储蓄流水找不到对应目标"), issues.errors)
     }
 
     @Test
