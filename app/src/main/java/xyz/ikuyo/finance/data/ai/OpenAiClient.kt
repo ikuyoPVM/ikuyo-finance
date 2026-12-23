@@ -3,6 +3,8 @@ package xyz.ikuyo.finance.data.ai
 import xyz.ikuyo.finance.core.Json
 import xyz.ikuyo.finance.core.JsonValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -61,6 +63,18 @@ interface ChatTransport {
     /** 模型列表是 GET；默认实现委托给 post，方便测试替身只实现一个方法。 */
     suspend fun get(url: String, apiKey: String, timeoutSeconds: Int): TransportResponse =
         post(url, apiKey, "", timeoutSeconds)
+
+    /**
+     * SSE 流式 POST：服务端返回 `text/event-stream` 时逐行回调 [onLine]，返回空的 body；
+     * 若服务端不支持流式而直接返回普通 JSON，则把完整响应体放在返回值里交给上层降级解析。
+     */
+    suspend fun postStream(
+        url: String,
+        apiKey: String,
+        body: String,
+        timeoutSeconds: Int,
+        onLine: suspend (String) -> Unit,
+    ): TransportResponse = post(url, apiKey, body, timeoutSeconds)
 }
 
 /**
@@ -83,6 +97,65 @@ class HttpChatTransport : ChatTransport {
         apiKey: String,
         timeoutSeconds: Int,
     ): TransportResponse = execute("GET", url, apiKey, null, timeoutSeconds)
+
+    override suspend fun postStream(
+        url: String,
+        apiKey: String,
+        body: String,
+        timeoutSeconds: Int,
+        onLine: suspend (String) -> Unit,
+    ): TransportResponse = withContext(Dispatchers.IO) {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = timeoutSeconds * 1000
+            readTimeout = timeoutSeconds * 1000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "text/event-stream, application/json")
+            setRequestProperty("Authorization", "Bearer $apiKey")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val err = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                return@withContext TransportResponse(status, err)
+            }
+            val contentType = connection.contentType.orEmpty()
+            val isEventStream = contentType.contains("text/event-stream", ignoreCase = true)
+            if (!isEventStream) {
+                // 部分兼容接口忽略 stream=true 直接回整段 JSON，读取首行判断后再决定是否按 SSE 处理。
+                val reader = connection.inputStream.bufferedReader(Charsets.UTF_8)
+                val fallback = StringBuilder()
+                var detectedSse = false
+                reader.use { br ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val line = br.readLine() ?: break
+                        if (!detectedSse && fallback.isEmpty() && (line.startsWith("data:") || line.startsWith("event:"))) {
+                            detectedSse = true
+                        }
+                        if (detectedSse) {
+                            onLine(line)
+                        } else {
+                            fallback.append(line).append('\n')
+                        }
+                    }
+                }
+                return@withContext TransportResponse(status, if (detectedSse) "" else fallback.toString().trim())
+            }
+            connection.inputStream.bufferedReader(Charsets.UTF_8).use { br ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val line = br.readLine() ?: break
+                    onLine(line)
+                }
+            }
+            TransportResponse(status, "")
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     /** post 与 get 共用的执行体：只有写 body 的请求才 setDoOutput。 */
     private suspend fun execute(
@@ -183,14 +256,14 @@ class OpenAiClient(private val transport: ChatTransport = HttpChatTransport()) {
     }
 
     /** 组装请求体。只放协议标准字段，不掺任何厂商专有参数。 */
-    fun buildBody(request: ChatRequest, tools: JsonValue.Arr? = null): String {
+    fun buildBody(request: ChatRequest, tools: JsonValue.Arr? = null, stream: Boolean = false): String {
         val messages = Json.arr(request.messages.map { messageJson(it) })
         val fields = mutableListOf<Pair<String, JsonValue?>>(
             "model" to Json.str(request.endpoint.model),
             "messages" to messages,
             "temperature" to Json.num(request.temperature),
             "max_tokens" to Json.num(request.maxTokens.toLong()),
-            "stream" to Json.bool(false),
+            "stream" to Json.bool(stream),
         )
         if (tools != null && tools.items.isNotEmpty()) {
             fields += "tools" to tools
@@ -245,6 +318,86 @@ class OpenAiClient(private val transport: ChatTransport = HttpChatTransport()) {
         val turn = extractTurn(response.body)
             ?: return Result.failure(AiException(AiError(AiErrorType.BAD_RESPONSE, "no message in choices")))
         return Result.success(turn)
+    }
+
+    /**
+     * 流式一轮对话：边收 SSE 增量边通过 [onDelta] 吐出文本，同时兼容流式 `tool_calls` 分片；
+     * 若服务端忽略 `stream=true` 返回了完整 JSON，则自动降级走 [extractTurn]。
+     */
+    suspend fun streamTurn(
+        request: ChatRequest,
+        tools: JsonValue.Arr? = null,
+        onDelta: (String) -> Unit = {},
+    ): Result<ChatTurn> {
+        val url = AiUrls.chatUrl(request.endpoint.baseUrl)
+        val body = buildBody(request, tools, stream = true)
+        val contentBuf = StringBuilder()
+        val toolBuilders = linkedMapOf<Int, StreamToolCallBuilder>()
+        var sawSseData = false
+
+        val response = try {
+            transport.postStream(url, request.apiKey, body, request.timeoutSeconds) { rawLine ->
+                val line = rawLine.trim()
+                if (!line.startsWith("data:")) return@postStream
+                val data = line.removePrefix("data:").trim()
+                if (data.isEmpty() || data == "[DONE]") return@postStream
+                sawSseData = true
+                val root = Json.parseOrNull(data) as? JsonValue.Obj ?: return@postStream
+                val choice = root.arr("choices")?.get(0) as? JsonValue.Obj ?: return@postStream
+                val delta = choice.obj("delta") ?: choice.obj("message") ?: return@postStream
+                val text = delta.str("content")
+                if (!text.isNullOrEmpty()) {
+                    contentBuf.append(text)
+                    onDelta(text)
+                }
+                delta.arr("tool_calls")?.items.orEmpty().forEachIndexed { fallbackIndex, item ->
+                    val obj = item as? JsonValue.Obj ?: return@forEachIndexed
+                    val idx = obj.int("index") ?: fallbackIndex
+                    val builder = toolBuilders.getOrPut(idx) { StreamToolCallBuilder() }
+                    obj.str("id")?.takeIf { it.isNotBlank() }?.let { builder.id = it }
+                    val fn = obj.obj("function")
+                    fn?.str("name")?.takeIf { it.isNotEmpty() }?.let { builder.name.append(it) }
+                    fn?.str("arguments")?.takeIf { it.isNotEmpty() }?.let { builder.arguments.append(it) }
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: SocketTimeoutException) {
+            return Result.failure(AiException(AiError(AiErrorType.TIMEOUT, "socket timeout")))
+        } catch (e: Exception) {
+            return e.toAiError().let { Result.failure(AiException(it)) }
+        }
+
+        if (response.status !in 200..299) {
+            return Result.failure(AiException(mapError(response.status, response.body)))
+        }
+        if (!sawSseData && response.body.isNotBlank()) {
+            val fallback = extractTurn(response.body)
+                ?: return Result.failure(AiException(AiError(AiErrorType.BAD_RESPONSE, "no message in choices")))
+            fallback.content?.let { onDelta(it) }
+            return Result.success(fallback)
+        }
+        val calls = toolBuilders.entries
+            .sortedBy { it.key }
+            .mapNotNull { (_, b) ->
+                val name = b.name.toString().trim()
+                if (name.isEmpty()) null else ToolCall(
+                    id = b.id.ifBlank { name },
+                    name = name,
+                    arguments = b.arguments.toString(),
+                )
+            }
+        val finalContent = contentBuf.toString().takeIf { it.isNotBlank() }
+        if (finalContent == null && calls.isEmpty()) {
+            return Result.failure(AiException(AiError(AiErrorType.BAD_RESPONSE, "no message in choices")))
+        }
+        return Result.success(ChatTurn(finalContent, calls))
+    }
+
+    private class StreamToolCallBuilder {
+        var id: String = ""
+        val name = StringBuilder()
+        val arguments = StringBuilder()
     }
 
     /** 从响应体抽出这一轮的文本与工具调用；两者都为空视为格式异常。 */

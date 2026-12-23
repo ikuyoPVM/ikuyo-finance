@@ -179,6 +179,8 @@ class AiService(
         systemPrompt: String?,
         executor: AiToolExecutor,
         onToolCall: (String) -> Unit = {},
+        onDelta: ((String) -> Unit)? = null,
+        onRoundReset: () -> Unit = {},
     ): Result<AiReply> {
         val config = settings.config.first()
         if (!config.enabled) {
@@ -223,10 +225,13 @@ class AiService(
                 while (attempt < AiRetryPolicy.MAX_ATTEMPTS) {
                     attempt++
                     totalAttempts++
-                    val result = client.completeTurn(
-                        request,
-                        if (allowTools) AiTools.schemasJson() else null,
-                    )
+                    val toolsJson = if (allowTools) AiTools.schemasJson() else null
+                    val result = if (onDelta != null) {
+                        onRoundReset()
+                        client.streamTurn(request, toolsJson, onDelta)
+                    } else {
+                        client.completeTurn(request, toolsJson)
+                    }
                     val ok = result.getOrNull()
                     if (ok != null) {
                         turn = ok

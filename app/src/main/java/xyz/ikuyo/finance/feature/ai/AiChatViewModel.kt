@@ -62,11 +62,24 @@ data class AiChatUiState(
     val lastError: String? = null,
     /** 正在查询数据时的进度提示；null 表示没在查。 */
     val toolHint: String? = null,
+    /** 流式输出中的实时内容；非空时在消息列表底部展示实时气泡。 */
+    val streamingContent: String = "",
 ) {
     val canSend: Boolean get() = input.isNotBlank() && !sending
-    val showEmptyHint: Boolean get() = messages.isEmpty()
+    val showEmptyHint: Boolean get() = messages.isEmpty() && streamingContent.isEmpty()
     val pendingCandidates: Int
         get() = messages.sumOf { message -> message.candidates.count { !it.applied } }
+
+    /** 流式气泡展示文本：若模型正在输出结构化记账 JSON，避免把原始大括号刷到界面上。 */
+    val streamingDisplayText: String
+        get() {
+            val trimmed = streamingContent.trimStart()
+            return if (trimmed.startsWith("{") || trimmed.startsWith("```")) {
+                "正在识别账单内容…"
+            } else {
+                streamingContent
+            }
+        }
 }
 
 /**
@@ -154,6 +167,7 @@ class AiChatViewModel : ViewModel() {
             tags = tags,
             lastError = localState.lastError,
             toolHint = localState.toolHint,
+            streamingContent = localState.streamingContent,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AiChatUiState())
 
@@ -195,15 +209,22 @@ class AiChatViewModel : ViewModel() {
     fun stop() {
         val job = sendJob
         if (job == null || !job.isActive) return
+        val partial = local.value.streamingContent.trim()
         job.cancel()
         sendJob = null
         viewModelScope.launch {
-            local.value = local.value.copy(sending = false)
+            local.value = local.value.copy(sending = false, toolHint = null, streamingContent = "")
+            val isRawJson = partial.startsWith("{") || partial.startsWith("```")
+            val text = if (partial.isNotEmpty() && !isRawJson) {
+                "$partial\n（已停止生成）"
+            } else {
+                "（已停止生成，可以重新发送或补充条件）"
+            }
             chatRepository.append(
                 AiChatMessage(
                     localId = newId(),
                     role = ChatRole.ASSISTANT,
-                    content = "（已停止生成，可以重新发送或补充条件）",
+                    content = text,
                     createdAt = Time.nowMillis(),
                     failed = true,
                 )
@@ -252,10 +273,19 @@ class AiChatViewModel : ViewModel() {
                 executor = toolExecutor,
                 onToolCall = { name ->
                     // 工具可能在协程里连调多次，这里只关心「正在查」，用数据类别给用户一点确定感。
-                    local.value = local.value.copy(toolHint = toolLabel(name))
+                    local.value = local.value.copy(toolHint = toolLabel(name), streamingContent = "")
+                },
+                onRoundReset = {
+                    local.value = local.value.copy(streamingContent = "")
+                },
+                onDelta = { delta ->
+                    local.value = local.value.copy(
+                        toolHint = null,
+                        streamingContent = local.value.streamingContent + delta,
+                    )
                 },
             )
-            local.value = local.value.copy(sending = false, toolHint = null)
+            local.value = local.value.copy(sending = false, toolHint = null, streamingContent = "")
             result.fold(
                 onSuccess = { reply ->
                     val parsed = parser.parse(
@@ -458,6 +488,7 @@ class AiChatViewModel : ViewModel() {
         val usingBackup: Boolean = false,
         val lastError: String? = null,
         val toolHint: String? = null,
+        val streamingContent: String = "",
     )
 
     companion object {

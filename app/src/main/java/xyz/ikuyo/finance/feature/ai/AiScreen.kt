@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -200,8 +199,9 @@ private fun ColumnScope.ChatBody(
 ) {
     val listState = rememberLazyListState()
 
-    LaunchedEffect(state.messages.size) {
-        if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
+    LaunchedEffect(state.messages.size, state.streamingContent.length) {
+        val lastIndex = state.messages.size + (if (state.sending && state.streamingContent.isNotEmpty()) 1 else 0) - 1
+        if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
     }
 
     if (!state.hasKey) {
@@ -232,16 +232,14 @@ private fun ColumnScope.ChatBody(
                         onOpenBills = onOpenBills,
                     )
                 }
+                if (state.sending && state.streamingContent.isNotEmpty()) {
+                    item(key = "streaming-assistant") {
+                        StreamingBubble(text = state.streamingDisplayText)
+                    }
+                }
             }
         }
     }
-
-    QuickActions(
-        enabled = state.enabled && state.hasKey && !state.sending,
-        onPick = { text ->
-            onInputChange(text)
-        },
-    )
 
     Composer(
         state = state,
@@ -295,28 +293,19 @@ private fun EmptyChatHint(enabled: Boolean) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun QuickActions(enabled: Boolean, onPick: (String) -> Unit) {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+private fun StreamingBubble(text: String) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        ),
+        shape = RoundedCornerShape(16.dp),
     ) {
-        val actions = listOf(
-            AiChatViewModel.QUICK_EXPENSE,
-            AiChatViewModel.QUICK_TODAY,
-            AiChatViewModel.QUICK_MONTH,
-            AiChatViewModel.QUICK_ANALYZE,
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         )
-        actions.forEach { text ->
-            AssistChip(
-                onClick = { onPick(text) },
-                enabled = enabled,
-                label = { Text(text, maxLines = 1) },
-            )
-        }
     }
 }
 

@@ -219,6 +219,89 @@ class AiNetworkTest {
     }
 
     @Test
+    fun `streamTurn emits deltas and assembles content`() = runTest {
+        val sseLines = listOf(
+            """data: {"choices":[{"delta":{"role":"assistant"}}]}""",
+            "",
+            """data: {"choices":[{"delta":{"content":"本月"}}]}""",
+            """data: {"choices":[{"delta":{"content":"共支出 ¥128"}}]}""",
+            "data: [DONE]",
+        )
+        val client = OpenAiClient(
+            transport = object : ChatTransport {
+                override suspend fun post(url: String, apiKey: String, body: String, timeoutSeconds: Int) =
+                    TransportResponse(200, "")
+
+                override suspend fun postStream(
+                    url: String,
+                    apiKey: String,
+                    body: String,
+                    timeoutSeconds: Int,
+                    onLine: suspend (String) -> Unit,
+                ): TransportResponse {
+                    assertTrue(body.contains("\"stream\":true"))
+                    sseLines.forEach { onLine(it) }
+                    return TransportResponse(200, "")
+                }
+            }
+        )
+        val deltas = mutableListOf<String>()
+        val turn = client.streamTurn(request()) { deltas += it }.getOrThrow()
+        assertEquals(listOf("本月", "共支出 ¥128"), deltas)
+        assertEquals("本月共支出 ¥128", turn.content)
+        assertTrue(!turn.hasToolCalls)
+    }
+
+    @Test
+    fun `streamTurn merges streamed tool_calls across chunks`() = runTest {
+        val sseLines = listOf(
+            """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_account","arguments":"{\"range\":"}}]}}]}""",
+            """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"_summary","arguments":"\"this_month\"}"}}]}}]}""",
+            "data: [DONE]",
+        )
+        val client = OpenAiClient(
+            transport = object : ChatTransport {
+                override suspend fun post(url: String, apiKey: String, body: String, timeoutSeconds: Int) =
+                    TransportResponse(200, "")
+
+                override suspend fun postStream(
+                    url: String,
+                    apiKey: String,
+                    body: String,
+                    timeoutSeconds: Int,
+                    onLine: suspend (String) -> Unit,
+                ): TransportResponse {
+                    sseLines.forEach { onLine(it) }
+                    return TransportResponse(200, "")
+                }
+            }
+        )
+        val turn = client.streamTurn(request()).getOrThrow()
+        assertTrue(turn.hasToolCalls)
+        assertEquals(1, turn.toolCalls.size)
+        assertEquals("call_1", turn.toolCalls[0].id)
+        assertEquals("get_account_summary", turn.toolCalls[0].name)
+        assertEquals("""{"range":"this_month"}""", turn.toolCalls[0].arguments)
+    }
+
+    @Test
+    fun `streamTurn falls back to plain JSON when provider ignores stream`() = runTest {
+        val client = OpenAiClient(
+            transport = object : ChatTransport {
+                override suspend fun post(url: String, apiKey: String, body: String, timeoutSeconds: Int) =
+                    TransportResponse(
+                        200,
+                        """{"choices":[{"message":{"role":"assistant","content":"非流式兜底回复"}}]}""",
+                    )
+            }
+        )
+        val deltas = mutableListOf<String>()
+        val turn = client.streamTurn(request()) { deltas += it }.getOrThrow()
+        assertEquals(listOf("非流式兜底回复"), deltas)
+        assertEquals("非流式兜底回复", turn.content)
+    }
+
+    @Test
     fun `error types drive retry and fallback decisions`() {
         assertTrue(AiErrorType.NETWORK_UNAVAILABLE.retryable)
         assertTrue(AiErrorType.TIMEOUT.retryable)
