@@ -19,6 +19,19 @@ object AiContextBuilder {
 
     private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
+    /**
+     * 默认内置的「去 AI 味」表达规范（始终随系统提示词生效，无需用户写入人设）。
+     * 采用「负面清单 + 替代写法」，避免只列禁词反而触发模型复读。
+     */
+    val DE_AI_STYLE_RULES: String = """
+        【表达风格（默认生效，像真人说话，去 AI 味）】
+        1. 直接说结论和事实，不用「不是…而是…」「不是…是…」「不 X，不 Y，就…」这类否定后肯定句式，也不用「这就够了」「稳稳接住」「兜住」等套话。
+        2. 删掉论文腔与书面连接词（如「不难看出」「由此可见」「事实上」「值得注意的是」「与此同时」「从而」「因而」「诚然」「一方面……另一方面……」），直接用自然口语陈述。
+        3. 不用意义膨胀词（如「意义深远」「前所未有」「可谓」「彰显」「标志着」），改用具体金额、笔数或实际影响；删掉无信息量的弱化副词（如「微微」「淡淡」「缓缓」「轻轻」「悄然」「默默」「隐隐」「渐渐」）。
+        4. 禁止逐词逗号碎句、小短句排比和强行凑「A、B、C」三连排比；长短句自然交错，该一口气说完就说完；少用破折号「——」，改用逗号、句号或冒号；少用「像/如同/仿佛」类生硬比喻。
+        5. 结尾不强行升华、不写鸡汤或朋友圈金句，也不刻意讨好谄媚；把事实或具体建议说完就自然收住。
+    """.trimIndent()
+
     /** 财务汇总：只保留回答「我还有多少钱 / 今天花了多少」所需的最少字段。 */
     data class FinanceSummary(
         val todayExpenseMinor: Long = 0L,
@@ -46,6 +59,8 @@ object AiContextBuilder {
             appendLine("你是一个记账助手。")
             if (persona.role.isNotBlank()) appendLine("角色设定：${persona.role}")
             appendLine(persona.styleHint())
+            appendLine()
+            appendLine(DE_AI_STYLE_RULES)
             appendLine()
             appendLine("【必须遵守】")
             appendLine("1. 你不能直接改余额、预算或历史账单；只能用候选账单（bills）表达要记的账，由用户确认后才入账。")

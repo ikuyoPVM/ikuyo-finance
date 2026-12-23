@@ -202,7 +202,7 @@ class SpendingFactsTest {
         val prompt = SpendingAnalysis.systemPrompt()
         assertTrue(prompt.contains("禁止"))
         assertTrue(prompt.contains("caveats"))
-        assertEquals(1, SpendingAnalysis.PROMPT_VERSION)
+        assertEquals(2, SpendingAnalysis.PROMPT_VERSION)
         assertFalse(SpendingInsight(emptyList(), emptyList(), emptyList(), emptyList()).let { !it.isEmpty })
     }
 }

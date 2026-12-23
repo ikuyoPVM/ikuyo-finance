@@ -10,6 +10,7 @@ import org.junit.Test
 import xyz.ikuyo.finance.core.Json
 import xyz.ikuyo.finance.core.JsonValue
 import xyz.ikuyo.finance.data.ai.AiConfigCodec
+import xyz.ikuyo.finance.data.ai.AiContextBuilder
 import xyz.ikuyo.finance.data.ai.AiError
 import xyz.ikuyo.finance.data.ai.AiErrorType
 import xyz.ikuyo.finance.data.ai.AiRetryPolicy
@@ -18,6 +19,7 @@ import xyz.ikuyo.finance.data.ai.ChatMessage
 import xyz.ikuyo.finance.data.ai.ChatRequest
 import xyz.ikuyo.finance.data.ai.ChatTransport
 import xyz.ikuyo.finance.data.ai.OpenAiClient
+import xyz.ikuyo.finance.data.ai.SpendingAnalysis
 import xyz.ikuyo.finance.data.ai.TransportResponse
 import xyz.ikuyo.finance.domain.model.AiConfig
 import xyz.ikuyo.finance.domain.model.AiEndpoint
@@ -149,6 +151,21 @@ class AiNetworkTest {
         assertEquals("", persona.adviceStyle)
         assertEquals("", persona.systemPrompt)
         assertEquals("称呼用户为「用户」。始终使用简体中文回答。", persona.styleHint())
+    }
+
+    @Test
+    fun `system prompts include default de-AI style rules without persona config`() {
+        val chatPrompt = AiContextBuilder.systemPrompt(
+            persona = AiPersona(),
+            categories = emptyList(),
+            tags = emptyList(),
+            summary = AiContextBuilder.FinanceSummary(),
+        )
+        val analysisPrompt = SpendingAnalysis.systemPrompt()
+        assertTrue(chatPrompt.contains("去 AI 味"))
+        assertTrue(chatPrompt.contains("不是…而是…"))
+        assertTrue(analysisPrompt.contains("去 AI 味"))
+        assertTrue(analysisPrompt.contains("不强行升华"))
     }
 
     @Test

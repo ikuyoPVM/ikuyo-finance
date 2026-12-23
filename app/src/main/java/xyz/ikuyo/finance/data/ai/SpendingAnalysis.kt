@@ -25,7 +25,7 @@ data class SpendingInsight(
 object SpendingAnalysis {
 
     /** 提示词版本号：口径或格式变更时递增，便于排查历史结果。 */
-    const val PROMPT_VERSION = 1
+    const val PROMPT_VERSION = 2
 
     private const val MAX_ITEMS = 5
 
@@ -41,6 +41,8 @@ object SpendingAnalysis {
         appendLine("6. 不要把相关性说成因果；不要下评价性人格判断。")
         appendLine("7. 你不能修改任何账单、预算或余额，也不要建议 App 自动修改。")
         appendLine("8. 金额单位是元，保留两位小数，不带货币符号。")
+        appendLine()
+        appendLine(AiContextBuilder.DE_AI_STYLE_RULES)
         appendLine()
         appendLine("【输出格式】只输出一个 JSON 对象，不要 Markdown 围栏：")
         appendLine("""{"facts":["..."],"estimates":["..."],"suggestions":["..."],"caveats":["..."]}""")
