@@ -103,13 +103,6 @@ fun BillEditScreen(
                             initialTagIds = state.tagIds,
                         )
                     }
-                    item {
-                        Text(
-                            text = "修改会写入操作历史，可在「我的 → 操作历史」撤销；历史账单的汇率不会被后来的汇率改写。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
             }
         }

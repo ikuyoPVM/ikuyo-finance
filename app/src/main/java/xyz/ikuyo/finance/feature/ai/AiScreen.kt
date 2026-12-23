@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -89,6 +90,7 @@ fun AiScreen(
     Scaffold(
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         Column(
             modifier = Modifier
@@ -288,12 +290,6 @@ private fun EmptyChatHint(enabled: Boolean) {
         Text(
             text = if (enabled) "说一句就能记账，比如「午饭 28 微信」" else "AI 现在不可用，可以切到「手动记账」继续",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "会自动识别：金额 · 收支类型 · 分类 · 时间 · 支付方式 · 标签",
-            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -584,30 +580,6 @@ private fun ManualBody(state: AiChatUiState, onSubmit: (xyz.ikuyo.finance.domain
                 confirmText = "记一笔",
                 onConfirm = onSubmit,
             )
-        }
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text("手动记账完全在本机完成", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        text = "不联网、不经过 AI，写入后同样能在「操作历史」里撤销。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "金额以「分」为整数单位存储，不用浮点数，避免累加误差。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
         }
     }
 }

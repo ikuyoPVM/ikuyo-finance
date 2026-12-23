@@ -78,6 +78,9 @@ interface BillDao {
     @Query("DELETE FROM bills WHERE deleted = 1")
     suspend fun purgeAllTrash()
 
+    @Query("DELETE FROM bills")
+    suspend fun purgeAll()
+
     @Query("SELECT COUNT(*) FROM bills WHERE deleted = 1")
     suspend fun countTrash(): Int
 }

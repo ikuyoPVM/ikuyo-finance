@@ -28,6 +28,7 @@ import xyz.ikuyo.finance.domain.usecase.FinanceCalculator
 data class BillsUiState(
     val isLoading: Boolean = true,
     val bills: List<Bill> = emptyList(),
+    val totalBillCount: Int = 0,
     val filterType: BillType? = null,
     val sortOrder: BillSortOrder = BillSortOrder.OCCURRED_DESC,
     val totalExpenseMinor: Long = 0L,
@@ -52,16 +53,18 @@ class BillsViewModel : ViewModel() {
 
     val state: StateFlow<BillsUiState> = combine(
         billRepository.observeActive(),
+        billRepository.observeTrash(),
         settingsRepository.sortOrder,
         filterType,
         localSort,
-    ) { bills, persistedSort, type, local ->
+    ) { bills, trash, persistedSort, type, local ->
         val order = local ?: persistedSort
         val filtered = if (type == null) bills else bills.filter { it.type == type }
         val sorted = filtered.sortedBy(order)
         BillsUiState(
             isLoading = false,
             bills = sorted,
+            totalBillCount = bills.size + trash.size,
             filterType = type,
             sortOrder = order,
             totalExpenseMinor = filtered.filter { it.type == BillType.EXPENSE }.sumOf { it.cnyAmountMinor },
@@ -107,6 +110,15 @@ class BillsViewModel : ViewModel() {
                 summary = "恢复：已从回收站还原一笔账单",
                 operatedAt = Time.nowMillis(),
             )
+        }
+    }
+
+    /** 彻底清空全部账单（含回收站），由界面完成三次确认后触发。 */
+    fun deleteAllBills() {
+        viewModelScope.launch {
+            billRepository.purgeAll()
+            lastDeletedId = null
+            _events.emit(UiEvent.Message("已彻底删除全部账单"))
         }
     }
 

@@ -292,22 +292,6 @@ fun MineScreen(
                 label = stringResource(R.string.about_version),
                 value = stringResource(R.string.about_version_value),
             )
-            DividerThin()
-            InfoLine(
-                label = stringResource(R.string.about_data),
-                value = stringResource(R.string.about_data_value),
-            )
-            DividerThin()
-            InfoLine(
-                label = stringResource(R.string.about_precision),
-                value = stringResource(R.string.about_precision_value),
-            )
-            Text(
-                text = stringResource(R.string.about_footer),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
-            )
         }
     }
 

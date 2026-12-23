@@ -174,15 +174,6 @@ fun TagsScreen(
                     }
                 }
             }
-
-            item {
-                DividerThin()
-                Text(
-                    text = "标签统计与账单口径一致：退款冲减支出，收入不计入支出。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 

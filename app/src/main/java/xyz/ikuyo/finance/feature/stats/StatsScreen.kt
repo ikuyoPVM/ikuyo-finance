@@ -464,20 +464,6 @@ fun StatsScreen(
                         }
                     }
                 }
-                item {
-                    SectionCard {
-                        Text(
-                            text = "统计口径",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "支出只算支出账单；退款冲减原支出、不计收入；净支出 = 支出 − 退款。分类与标签占比的分母都是区间净支出；已删除账单不参与统计；金额以「分」为整数单位，不用浮点数。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
             }
         }
     }

@@ -108,12 +108,6 @@ fun RatesScreen(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
-                        Text(
-                            text = "从公开汇率服务取「1 外币 = 多少人民币」，成功后标记为自动并记录时间。" +
-                                "取不到时会明确提示，已保存的汇率降级为缓存，不会被当成最新汇率。人民币记账不受影响。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         FilledTonalButton(onClick = { viewModel.refresh() }, enabled = !state.busy) {
                             Text(if (state.busy) "正在获取…" else "刷新汇率")
                         }
@@ -200,10 +194,6 @@ fun RatesScreen(
                         }
                     }
                 }
-            }
-
-            item {
-                EmptyHint("汇率来源与更新时间会一起记进账单，便于事后核对折算口径。")
             }
         }
     }

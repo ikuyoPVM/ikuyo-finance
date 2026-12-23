@@ -41,6 +41,8 @@ class BillRepository(private val dao: BillDao) {
 
     suspend fun purgeAllTrash() = dao.purgeAllTrash()
 
+    suspend fun purgeAll() = dao.purgeAll()
+
     suspend fun countTrash(): Int = dao.countTrash()
 
     /**

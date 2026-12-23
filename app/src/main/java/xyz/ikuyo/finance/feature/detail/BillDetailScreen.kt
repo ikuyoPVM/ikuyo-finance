@@ -199,17 +199,6 @@ fun BillDetailScreen(
                         }
                     }
                 }
-
-                item {
-                    SectionCard {
-                        Text(
-                            text = "账单金额以「分」为整数单位保存，显示时才格式化；" +
-                                "退款会抵扣原支出，不计入收入。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
             }
         }
     }

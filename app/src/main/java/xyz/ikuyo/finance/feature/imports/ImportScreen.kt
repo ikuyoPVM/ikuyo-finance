@@ -278,13 +278,6 @@ fun ImportScreen(
                     )
                 }
             }
-
-            Text(
-                text = "说明：导入只新增账单，不修改或删除已有账单；重复判定结合日期、金额、" +
-                    "类型、分类与备注，不只看金额。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 

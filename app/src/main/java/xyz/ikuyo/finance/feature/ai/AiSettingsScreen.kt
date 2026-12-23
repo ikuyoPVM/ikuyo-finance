@@ -64,7 +64,10 @@ fun AiSettingsScreen(
         viewModel.events.collect { event -> if (event is UiEvent.Message) snackbar.showEvent(event) }
     }
 
-    Scaffold(snackbarHost = { AppSnackbarHost(snackbar) }) { padding ->
+    Scaffold(
+        snackbarHost = { AppSnackbarHost(snackbar) },
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),

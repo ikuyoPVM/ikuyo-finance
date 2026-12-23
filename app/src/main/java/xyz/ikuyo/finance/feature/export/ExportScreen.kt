@@ -337,14 +337,6 @@ fun ExportScreen(
                     Text(if (state.busy) "正在生成…" else "导出 Excel 报告（四个工作表）")
                 }
             }
-
-            item {
-                Text(
-                    text = "说明：CSV 只导出所选内容与筛选结果，不会修改任何本地数据；预算执行数字与统计页共用同一份统计服务。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 

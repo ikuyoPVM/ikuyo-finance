@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -32,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,6 +68,7 @@ fun BillsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var sortMenuOpen by remember { mutableStateOf(false) }
+    var deleteAllStep by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(Unit) {
@@ -101,6 +105,13 @@ fun BillsScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
+                TextButton(
+                    onClick = { deleteAllStep = 1 },
+                    enabled = state.totalBillCount > 0,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text("全部删除") }
                 TextButton(onClick = onOpenTrash) { Text("回收站") }
                 IconButton(onClick = { sortMenuOpen = true }) {
                     Icon(Icons.Default.Settings, contentDescription = "排序方式")
@@ -217,6 +228,51 @@ fun BillsScreen(
                 }
             }
         }
+    }
+
+    if (deleteAllStep in 1..3) {
+        val (title, body, confirmLabel) = when (deleteAllStep) {
+            1 -> Triple(
+                "删除全部账单（1/3）",
+                "确定要删除全部 ${state.totalBillCount} 笔账单吗？此操作将清空所有账单记录（含回收站），删除后无法恢复。",
+                "继续（1/3）",
+            )
+            2 -> Triple(
+                "再次确认删除（2/3）",
+                "请再次确认：全部账单将被永久清空，建议先在「数据备份」中导出备份后再继续。",
+                "确认继续（2/3）",
+            )
+            else -> Triple(
+                "最后确认（3/3）",
+                "这是最后一次确认。点击下方按钮将立即永久删除全部 ${state.totalBillCount} 笔账单，无法撤销。",
+                "彻底删除全部账单",
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { deleteAllStep = 0 },
+            title = { Text(title) },
+            text = { Text(body) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (deleteAllStep < 3) {
+                            deleteAllStep += 1
+                        } else {
+                            deleteAllStep = 0
+                            viewModel.deleteAllBills()
+                        }
+                    },
+                    colors = if (deleteAllStep == 3) {
+                        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    } else {
+                        ButtonDefaults.textButtonColors()
+                    },
+                ) { Text(confirmLabel) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteAllStep = 0 }) { Text("取消") }
+            },
+        )
     }
 }
 
