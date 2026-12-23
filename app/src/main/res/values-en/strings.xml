@@ -66,7 +66,7 @@
     <string name="about_data_value">Everything stays on this device, nothing is uploaded</string>
     <string name="about_precision">Amount precision</string>
     <string name="about_precision_value">Integer cents, never floating point</string>
-    <string name="about_version_value">0.6.2</string>
+    <string name="about_version_value">0.6.3</string>
     <string name="about_footer">Statistics, budgets, monthly reports and exports all share one local calculation; the AI only explains, never changes amounts.</string>
     <string name="lang_system">Follow system</string>
     <string name="lang_zh">简体中文</string>

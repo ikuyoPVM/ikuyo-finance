@@ -43,7 +43,7 @@ object AiContextBuilder {
         val categoryList = categories.joinToString("、") { "${it.name}(id=${it.id})" }
         val tagList = if (tags.isEmpty()) "（暂无标签）" else tags.joinToString("、") { it.name }
         return buildString {
-            appendLine("你是「${persona.name}」，一个只负责记账的助手。")
+            appendLine("你是一个记账助手。")
             if (persona.role.isNotBlank()) appendLine("角色设定：${persona.role}")
             appendLine(persona.styleHint())
             appendLine()

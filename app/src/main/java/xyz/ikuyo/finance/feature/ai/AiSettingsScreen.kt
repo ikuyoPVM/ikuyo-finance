@@ -431,12 +431,12 @@ private fun PersonaCard(persona: AiPersona, onSave: (AiPersona) -> Unit, onReset
     var draft by remember(persona) { mutableStateOf(persona) }
 
     SectionCard {
-        Text("人设（只影响表达，不影响任何金额计算）", style = MaterialTheme.typography.titleSmall)
+        Text("人设", style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = draft.name,
             onValueChange = { draft = draft.copy(name = it) },
-            label = { Text("称呼") },
+            label = { Text("称呼（默认「用户」）") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -444,15 +444,15 @@ private fun PersonaCard(persona: AiPersona, onSave: (AiPersona) -> Unit, onReset
         OutlinedTextField(
             value = draft.role,
             onValueChange = { draft = draft.copy(role = it) },
-            label = { Text("角色（如「记账搭子」）") },
+            label = { Text("角色（可选）") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
-        ChipRow("语气", AiPersona.TONES, draft.tone) { draft = draft.copy(tone = it) }
-        ChipRow("长度", AiPersona.LENGTHS, draft.length) { draft = draft.copy(length = it) }
-        ChipRow("表情", AiPersona.EMOJIS, draft.emoji) { draft = draft.copy(emoji = it) }
-        ChipRow("建议风格", AiPersona.ADVICE, draft.adviceStyle) { draft = draft.copy(adviceStyle = it) }
+        ChipRow("语气（可选）", AiPersona.TONES, draft.tone, allowClear = true) { draft = draft.copy(tone = it) }
+        ChipRow("长度（可选）", AiPersona.LENGTHS, draft.length, allowClear = true) { draft = draft.copy(length = it) }
+        ChipRow("表情（可选）", AiPersona.EMOJIS, draft.emoji, allowClear = true) { draft = draft.copy(emoji = it) }
+        ChipRow("建议风格（可选）", AiPersona.ADVICE, draft.adviceStyle, allowClear = true) { draft = draft.copy(adviceStyle = it) }
         ChipRow("语言", AiPersona.LANGUAGES, draft.language) { draft = draft.copy(language = it) }
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
@@ -484,15 +484,17 @@ private fun ChipRow(
     label: String,
     options: List<Pair<String, String>>,
     selected: String,
+    allowClear: Boolean = false,
     onSelect: (String) -> Unit,
 ) {
     Spacer(Modifier.height(6.dp))
     Text(label, style = MaterialTheme.typography.bodyMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (value, text) ->
+            val isSelected = selected == value
             FilterChip(
-                selected = selected == value,
-                onClick = { onSelect(value) },
+                selected = isSelected,
+                onClick = { onSelect(if (allowClear && isSelected) "" else value) },
                 label = { Text(text) },
             )
         }

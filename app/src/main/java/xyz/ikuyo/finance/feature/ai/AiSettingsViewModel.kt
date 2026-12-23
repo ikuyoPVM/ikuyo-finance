@@ -107,7 +107,7 @@ class AiSettingsViewModel : ViewModel() {
 
     fun setAutoPostThreshold(value: Double) = launch(null) { settings.setAutoPostThreshold(value) }
 
-    fun setPersona(persona: AiPersona) = launch(null) { settings.setPersona(persona) }
+    fun setPersona(persona: AiPersona) = launch("已保存人设") { settings.setPersona(persona) }
 
     fun resetPersona() = launch("人设已恢复默认") { settings.resetPersona() }
 

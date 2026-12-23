@@ -139,6 +139,19 @@ class AiNetworkTest {
     }
 
     @Test
+    fun `default persona is empty and addresses user as 用户`() {
+        val persona = AiPersona()
+        assertEquals("用户", persona.name)
+        assertEquals("", persona.role)
+        assertEquals("", persona.tone)
+        assertEquals("", persona.length)
+        assertEquals("", persona.emoji)
+        assertEquals("", persona.adviceStyle)
+        assertEquals("", persona.systemPrompt)
+        assertEquals("称呼用户为「用户」。始终使用简体中文回答。", persona.styleHint())
+    }
+
+    @Test
     fun `config codec never serializes an api key`() {
         val encoded = AiConfigCodec.encode(AiConfig())
         assertTrue(!encoded.contains("sk-", ignoreCase = true))

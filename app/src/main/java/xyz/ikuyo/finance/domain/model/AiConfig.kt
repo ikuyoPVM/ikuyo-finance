@@ -18,50 +18,54 @@ data class AiEndpoint(
 }
 
 /**
- * AI 人设。只影响表达方式，不进入任何财务计算，也不改变业务权限。
+ * AI 人设。默认为空人设（不附带任何预设风格），称呼默认为「用户」。
+ * 只影响表达方式，不进入任何财务计算，也不改变业务权限。
  */
 data class AiPersona(
-    val name: String = "ikuyo",
+    val name: String = DEFAULT_NAME,
     val role: String = "",
-    val tone: String = "friendly",
+    val tone: String = "",
     val language: String = "zh-CN",
-    val length: String = "short",
-    val emoji: String = "little",
-    val adviceStyle: String = "gentle",
+    val length: String = "",
+    val emoji: String = "",
+    val adviceStyle: String = "",
     val systemPrompt: String = "",
 ) {
     val isDefault: Boolean get() = this == AiPersona()
 
     fun styleHint(): String = buildString {
-        append("称呼你为「").append(name.ifBlank { "ikuyo" }).append("」。")
+        append("称呼用户为「").append(name.ifBlank { DEFAULT_NAME }).append("」。")
         if (role.isNotBlank()) append("角色：").append(role.trim()).append("。")
-        append(
-            when (tone) {
-                "warm" -> "语气温和亲切。"
-                "direct" -> "语气直接、少客套。"
-                "playful" -> "语气轻松，可以适度玩笑。"
-                else -> "语气自然友好。"
-            }
-        )
-        append(
-            when (this@AiPersona.length) {
-                "detailed" -> "回复可以展开说明，但不超过 120 字。"
-                else -> "回复尽量简短，控制在 60 字以内。"
-            }
-        )
-        if (emoji == "none") append("不要使用表情符号。")
-        append(
-            when (adviceStyle) {
-                "strict" -> "消费建议偏克制，明确点出不必要的开销。"
-                "gentle" -> "消费建议温和，不指责用户。"
-                else -> "只陈述事实，不强加建议。"
-            }
-        )
-        append("始终使用").append(if (language == "en-US") "英文" else "简体中文").append("回答。")
+        when (tone) {
+            "friendly" -> append("语气自然友好。")
+            "warm" -> append("语气温和亲切。")
+            "direct" -> append("语气直接、少客套。")
+            "playful" -> append("语气轻松，可以适度玩笑。")
+        }
+        when (this@AiPersona.length) {
+            "short" -> append("回复尽量简短，控制在 60 字以内。")
+            "detailed" -> append("回复可以展开说明，但不超过 120 字。")
+        }
+        when (emoji) {
+            "little" -> append("可以少量使用表情符号。")
+            "none" -> append("不要使用表情符号。")
+        }
+        when (adviceStyle) {
+            "strict" -> append("消费建议偏克制，明确点出不必要的开销。")
+            "gentle" -> append("消费建议温和，不指责用户。")
+            "neutral" -> append("只陈述事实，不强加建议。")
+        }
+        if (language == "en-US") {
+            append("始终使用英文回答。")
+        } else if (language == "zh-CN") {
+            append("始终使用简体中文回答。")
+        }
         if (systemPrompt.isNotBlank()) append("额外要求：").append(systemPrompt.trim())
     }
 
     companion object {
+        const val DEFAULT_NAME = "用户"
+
         val TONES = listOf("friendly" to "自然", "warm" to "温和", "direct" to "直接", "playful" to "轻松")
         val LENGTHS = listOf("short" to "简短", "detailed" to "稍详细")
         val EMOJIS = listOf("little" to "少量", "none" to "不用")
