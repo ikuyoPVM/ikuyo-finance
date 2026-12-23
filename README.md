@@ -1,3 +1,5 @@
+> 📦 **下载安装包**：[前往 GitHub Releases](https://github.com/ikuyoPVM/ikuyo-finance/releases)
+
 # ikuyo 记账（ikuyo Finance）
 
 个人生活成本记账 App。Kotlin + Jetpack Compose + Material 3，MVVM + Repository，
